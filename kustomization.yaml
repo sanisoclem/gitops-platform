@@ -63,23 +63,6 @@ replacements:
   - source:
       kind: ConfigMap
       name: cluster-config
-      fieldPath: data.hempireRepoURL
-    targets:
-      - select:
-          kind: ApplicationSet
-          name: hempire
-        fieldPaths:
-          - spec.generators.0.git.repoURL
-          - spec.template.spec.source.repoURL
-      - select:
-          kind: AppProject
-          name: apps-hempire
-        fieldPaths:
-          - spec.sourceRepos.0
-
-  - source:
-      kind: ConfigMap
-      name: cluster-config
       fieldPath: data.homeRepoURL
     targets:
       - select:
@@ -107,6 +90,22 @@ replacements:
         options:
           delimiter: '.'
           index: 1
+      - select:
+          kind: Application
+          name: external-dns
+        fieldPaths:
+          - spec.source.helm.valuesObject.excludeDomains.0
+
+  - source:
+      kind: ConfigMap
+      name: cluster-config
+      fieldPath: data.PARENT_ZONE
+    targets:
+      - select:
+          kind: Application
+          name: external-dns
+        fieldPaths:
+          - spec.source.helm.valuesObject.domainFilters.0
 
   - source:
       kind: ConfigMap

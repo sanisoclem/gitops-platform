@@ -9,13 +9,10 @@ resources:
   - pool.yaml
   - gateway.yaml
   - home-gateway.yaml
-  - kafka
-  - redis
-  - zitadel
+  - external-dns.yaml
   - argocd
   - monitoring
   - pgadmin
-  - registry
   - renovate
   - volsync
 
@@ -60,31 +57,6 @@ replacements:
   - source:
       kind: ConfigMap
       name: cluster-services-config
-      fieldPath: data.S3_ENDPOINT
-    targets:
-      - select:
-          kind: ObjectStore
-          name: zitadel-db
-        fieldPaths:
-          - spec.configuration.endpointURL
-
-  - source:
-      kind: ConfigMap
-      name: cluster-services-config
-      fieldPath: data.S3_BACKUP_BUCKET
-    targets:
-      - select:
-          kind: ObjectStore
-          name: zitadel-db
-        fieldPaths:
-          - spec.configuration.destinationPath
-        options:
-          delimiter: '/'
-          index: 2
-
-  - source:
-      kind: ConfigMap
-      name: cluster-services-config
       fieldPath: data.GITHUB_ORG
     targets:
       - select:
@@ -106,6 +78,8 @@ replacements:
         reject:
           - kind: Certificate
             name: home-wildcard-tls
+          - kind: Certificate
+            name: parent-wildcard-tls
         fieldPaths:
           - spec.dnsNames.0
         options:
@@ -123,14 +97,6 @@ replacements:
           name: argocd-cm
         fieldPaths:
           - data.url
-        options:
-          delimiter: '.'
-          index: 1
-      - select:
-          kind: Deployment
-          name: zitadel
-        fieldPaths:
-          - spec.template.spec.containers.[name=zitadel].env.[name=ZITADEL_EXTERNALDOMAIN].value
         options:
           delimiter: '.'
           index: 1
@@ -175,9 +141,37 @@ replacements:
           name: home
         fieldPaths:
           - spec.listeners.0.hostname
+          - metadata.annotations.external-dns\.kubernetes\.io/target
         options:
           delimiter: '.'
           index: 1
+
+  - source:
+      kind: ConfigMap
+      name: cluster-services-config
+      fieldPath: data.PARENT_ZONE
+    targets:
+      - select:
+          kind: Certificate
+          name: parent-wildcard-tls
+        fieldPaths:
+          - spec.dnsNames.0
+        options:
+          delimiter: '.'
+          index: 1
+      - select:
+          kind: Gateway
+          name: home
+        fieldPaths:
+          - spec.listeners.1.hostname
+        options:
+          delimiter: '.'
+          index: 1
+      - select:
+          kind: ClusterIssuer
+          name: letsencrypt
+        fieldPaths:
+          - spec.acme.solvers.0.selector.dnsZones.1
 
   - source:
       kind: ConfigMap
@@ -189,14 +183,3 @@ replacements:
           name: letsencrypt
         fieldPaths:
           - spec.acme.solvers.0.selector.dnsZones.0
-
-  - source:
-      kind: ConfigMap
-      name: cluster-services-config
-      fieldPath: data.HEMPIRE_ZONE
-    targets:
-      - select:
-          kind: ClusterIssuer
-          name: letsencrypt
-        fieldPaths:
-          - spec.acme.solvers.1.selector.dnsZones.0

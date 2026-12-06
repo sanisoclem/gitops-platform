@@ -11,11 +11,26 @@ spec:
   dnsNames:
     - "*.placeholder"
 ---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: parent-wildcard-tls
+  namespace: nginx-gateway
+spec:
+  secretName: parent-wildcard-tls
+  issuerRef:
+    name: letsencrypt
+    kind: ClusterIssuer
+  dnsNames:
+    - "*.placeholder"
+---
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
   name: home
   namespace: nginx-gateway
+  annotations:
+    external-dns.kubernetes.io/target: gateway.placeholder
 spec:
   gatewayClassName: nginx
   infrastructure:
@@ -31,6 +46,18 @@ spec:
         certificateRefs:
           - kind: Secret
             name: home-wildcard-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: https-parent
+      port: 443
+      protocol: HTTPS
+      hostname: "*.placeholder"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: parent-wildcard-tls
       allowedRoutes:
         namespaces:
           from: All

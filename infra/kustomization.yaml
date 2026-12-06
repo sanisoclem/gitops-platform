@@ -15,6 +15,7 @@ resources:
   - cloudnative-pg.yaml
   - plugin-barman-cloud.yaml
   - nginx-gateway-fabric.yaml
+  - external-dns.yaml
   - kube-prometheus-stack.yaml
   - loki.yaml
   - tempo.yaml
