@@ -4,7 +4,7 @@ metadata:
   name: cluster-services
   namespace: argocd
 spec:
-  description: The platform — CRDs, storage, ingress, DNS, policy, secrets, observability
+  description: The platform — CRDs, storage, ingress, DNS, policy, secrets
   sourceRepos:
     - placeholder
     - ghcr.io/nginx/charts

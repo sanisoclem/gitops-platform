@@ -18,11 +18,6 @@
       "rangeStrategy": "pin"
     },
     {
-      "description": "Observability moves together or not at all",
-      "matchPackageNames": ["kube-prometheus-stack", "loki", "tempo", "alloy"],
-      "groupName": "observability"
-    },
-    {
       "description": "The gateway and its vendored Gateway API CRDs are one upgrade",
       "matchPackageNames": ["nginx-gateway-fabric", "nginx/nginx-gateway-fabric"],
       "groupName": "nginx-gateway-fabric"

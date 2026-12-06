@@ -84,14 +84,6 @@ replacements:
     targets:
       - select:
           kind: Application
-          name: kube-prometheus-stack
-        fieldPaths:
-          - spec.source.helm.valuesObject.grafana.grafana\.ini.server.root_url
-        options:
-          delimiter: '.'
-          index: 1
-      - select:
-          kind: Application
           name: external-dns
         fieldPaths:
           - spec.source.helm.valuesObject.excludeDomains.0
@@ -106,14 +98,3 @@ replacements:
           name: external-dns
         fieldPaths:
           - spec.source.helm.valuesObject.domainFilters.0
-
-  - source:
-      kind: ConfigMap
-      name: cluster-config
-      fieldPath: data.GITHUB_ORG
-    targets:
-      - select:
-          kind: Application
-          name: kube-prometheus-stack
-        fieldPaths:
-          - spec.source.helm.valuesObject.grafana.grafana\.ini.auth\.github.allowed_organizations

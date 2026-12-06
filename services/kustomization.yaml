@@ -11,7 +11,6 @@ resources:
   - home-gateway.yaml
   - external-dns.yaml
   - argocd
-  - monitoring
   - pgadmin
   - renovate
   - volsync
