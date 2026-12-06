@@ -29,7 +29,7 @@ spec:
           [JSONPatch{
             op: "add",
             path: "/spec/dataSourceRef",
-            value: {"apiGroup": "volsync.backube", "kind": "ReplicationDestination", "name": object.metadata.name}
+            value: {"apiGroup": "volsync.backube", "kind": "ReplicationDestination", "name": string(object.metadata.name)}
           }]
 
 ---
