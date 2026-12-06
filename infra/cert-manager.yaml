@@ -19,9 +19,6 @@ spec:
           enabled: true
         global:
           priorityClassName: system-cluster-critical
-        prometheus:
-          servicemonitor:
-            enabled: true
         resources:
           requests:
             cpu: 40m

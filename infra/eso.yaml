@@ -15,8 +15,6 @@ spec:
     targetRevision: 0.20.4
     helm:
       values: |
-        serviceMonitor:
-          enabled: true
         priorityClassName: system-cluster-critical
         resources:
           requests:
