@@ -1,171 +1,148 @@
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: volsync-block-backed-restore-source
+spec:
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [persistentvolumeclaims]
+    objectSelector:
+      matchExpressions:
+        - key: app.kubernetes.io/created-by
+          operator: NotIn
+          values: [volsync]
+  matchConditions:
+    - name: block-backed
+      expression: object.spec.?storageClassName.orValue("") == "block-backed"
+    - name: new-or-restored
+      expression: >-
+        request.operation == "CREATE"
+          ? object.spec.?dataSourceRef.?kind.orValue("") == ""
+          : oldObject.spec.?dataSourceRef.?kind.orValue("") == "ReplicationDestination"
+  mutations:
+    - patchType: JSONPatch
+      jsonPatch:
+        expression: >-
+          [JSONPatch{
+            op: "add",
+            path: "/spec/dataSourceRef",
+            value: {"apiGroup": "volsync.backube", "kind": "ReplicationDestination", "name": object.metadata.name}
+          }]
+
+---
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: volsync-block-backed-privileged-movers
+spec:
+  evaluation:
+    mutateExisting:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [persistentvolumeclaims]
+    objectSelector:
+      matchExpressions:
+        - key: app.kubernetes.io/created-by
+          operator: NotIn
+          values: [volsync]
+  matchConditions:
+    - name: block-backed
+      expression: object.spec.?storageClassName.orValue("") == "block-backed"
+  targetMatchConstraints:
+    expression: resource.get("v1", "namespaces", "", object.metadata.namespace)
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: >-
+          Object{
+            metadata: Object.metadata{
+              annotations: {"volsync.backube/privileged-movers": "true"}
+            }
+          }
+
+---
+apiVersion: policies.kyverno.io/v1
+kind: GeneratingPolicy
 metadata:
   name: volsync-block-backed
 spec:
-  rules:
-    - name: restore-from-backup
-      match:
-        any:
-          - resources:
-              kinds: [PersistentVolumeClaim]
-              operations: [CREATE]
-      exclude:
-        any:
-          - resources:
-              selector:
-                matchLabels:
-                  app.kubernetes.io/created-by: volsync
-      preconditions:
-        all:
-          - key: "{{ request.object.spec.storageClassName || '' }}"
-            operator: Equals
-            value: block-backed
-          - key: "{{ request.object.spec.dataSourceRef.kind || '' }}"
-            operator: Equals
-            value: ""
-      mutate:
-        patchStrategicMerge:
-          spec:
-            dataSourceRef:
-              apiGroup: volsync.backube
-              kind: ReplicationDestination
-              name: "{{ request.object.metadata.name }}"
-
-    - name: keep-restore-source
-      match:
-        any:
-          - resources:
-              kinds: [PersistentVolumeClaim]
-              operations: [UPDATE]
-      exclude:
-        any:
-          - resources:
-              selector:
-                matchLabels:
-                  app.kubernetes.io/created-by: volsync
-      preconditions:
-        all:
-          - key: "{{ request.object.spec.storageClassName || '' }}"
-            operator: Equals
-            value: block-backed
-          - key: "{{ request.oldObject.spec.dataSourceRef.kind || '' }}"
-            operator: Equals
-            value: ReplicationDestination
-      mutate:
-        patchStrategicMerge:
-          spec:
-            dataSourceRef:
-              apiGroup: volsync.backube
-              kind: ReplicationDestination
-              name: "{{ request.object.metadata.name }}"
-
-    - name: allow-privileged-movers
-      match:
-        any:
-          - resources:
-              kinds: [PersistentVolumeClaim]
-              operations: [CREATE]
-      exclude:
-        any:
-          - resources:
-              selector:
-                matchLabels:
-                  app.kubernetes.io/created-by: volsync
-      preconditions:
-        all:
-          - key: "{{ request.object.spec.storageClassName || '' }}"
-            operator: Equals
-            value: block-backed
-      mutate:
-        targets:
-          - apiVersion: v1
-            kind: Namespace
-            name: "{{ request.namespace }}"
-        patchStrategicMerge:
+  evaluation:
+    synchronize:
+      enabled: true
+    generateExisting:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [persistentvolumeclaims]
+    objectSelector:
+      matchExpressions:
+        - key: app.kubernetes.io/created-by
+          operator: NotIn
+          values: [volsync]
+  matchConditions:
+    - name: block-backed
+      expression: object.spec.?storageClassName.orValue("") == "block-backed"
+    - name: not-deleting
+      expression: "!has(object.metadata.deletionTimestamp)"
+  variables:
+    - name: cluster
+      expression: resource.get("v1", "configmaps", "argocd", "cluster-services-config").data
+    - name: resticSecret
+      expression: object.metadata.name + "-restic"
+    - name: resticRepository
+      expression: >-
+        "s3:" + variables.cluster.S3_ENDPOINT + "/" + variables.cluster.S3_BACKUP_BUCKET
+        + "/volsync/" + object.metadata.namespace + "/" + object.metadata.name
+  generate:
+    - template:
+        interpolate: cel
+        value: |
+          apiVersion: external-secrets.io/v1
+          kind: ExternalSecret
           metadata:
-            annotations:
-              volsync.backube/privileged-movers: "true"
-
-    - name: restic-repository
-      match:
-        any:
-          - resources:
-              kinds: [PersistentVolumeClaim]
-              operations: [CREATE]
-      exclude:
-        any:
-          - resources:
-              selector:
-                matchLabels:
-                  app.kubernetes.io/created-by: volsync
-      preconditions:
-        all:
-          - key: "{{ request.object.spec.storageClassName || '' }}"
-            operator: Equals
-            value: block-backed
-      context:
-        - name: cluster
-          configMap:
-            name: cluster-services-config
-            namespace: argocd
-      generate:
-        apiVersion: external-secrets.io/v1
-        kind: ExternalSecret
-        name: "{{ request.object.metadata.name }}-restic"
-        namespace: "{{ request.namespace }}"
-        synchronize: true
-        data:
+            name: (( variables.resticSecret ))
+            namespace: (( object.metadata.namespace ))
           spec:
             refreshInterval: 1h
             secretStoreRef:
               name: cluster-secrets
               kind: ClusterSecretStore
             target:
-              name: "{{ request.object.metadata.name }}-restic"
+              name: (( variables.resticSecret ))
               creationPolicy: Owner
               template:
                 mergePolicy: Merge
                 data:
-                  RESTIC_REPOSITORY: "s3:{{ cluster.data.S3_ENDPOINT }}/{{ cluster.data.S3_BACKUP_BUCKET }}/volsync/{{ request.namespace }}/{{ request.object.metadata.name }}"
+                  RESTIC_REPOSITORY: (( variables.resticRepository ))
             dataFrom:
               - extract:
                   key: volsync-restic
-
-    - name: restore-once
-      match:
-        any:
-          - resources:
-              kinds: [PersistentVolumeClaim]
-              operations: [CREATE]
-      exclude:
-        any:
-          - resources:
-              selector:
-                matchLabels:
-                  app.kubernetes.io/created-by: volsync
-      preconditions:
-        all:
-          - key: "{{ request.object.spec.storageClassName || '' }}"
-            operator: Equals
-            value: block-backed
-      generate:
-        apiVersion: volsync.backube/v1alpha1
-        kind: ReplicationDestination
-        name: "{{ request.object.metadata.name }}"
-        namespace: "{{ request.namespace }}"
-        synchronize: true
-        data:
+          ---
+          apiVersion: volsync.backube/v1alpha1
+          kind: ReplicationDestination
+          metadata:
+            name: (( object.metadata.name ))
+            namespace: (( object.metadata.namespace ))
           spec:
             trigger:
               manual: restore-once
             restic:
-              repository: "{{ request.object.metadata.name }}-restic"
+              repository: (( variables.resticSecret ))
               copyMethod: Snapshot
               volumeSnapshotClassName: block-backed
               storageClassName: block-backed-ephemeral
-              accessModes: "{{ request.object.spec.accessModes }}"
-              capacity: "{{ request.object.spec.resources.requests.storage }}"
+              accessModes: (( object.spec.accessModes ))
+              capacity: (( object.spec.resources.requests.storage ))
               cacheStorageClassName: block-transient
               cleanupTempPVC: true
               cleanupCachePVC: true
@@ -176,41 +153,22 @@ spec:
                   memory: 128Mi
                 limits:
                   memory: 1Gi
-
-    - name: back-up-hourly
-      match:
-        any:
-          - resources:
-              kinds: [PersistentVolumeClaim]
-              operations: [CREATE]
-      exclude:
-        any:
-          - resources:
-              selector:
-                matchLabels:
-                  app.kubernetes.io/created-by: volsync
-      preconditions:
-        all:
-          - key: "{{ request.object.spec.storageClassName || '' }}"
-            operator: Equals
-            value: block-backed
-      generate:
-        apiVersion: volsync.backube/v1alpha1
-        kind: ReplicationSource
-        name: "{{ request.object.metadata.name }}"
-        namespace: "{{ request.namespace }}"
-        synchronize: true
-        data:
+          ---
+          apiVersion: volsync.backube/v1alpha1
+          kind: ReplicationSource
+          metadata:
+            name: (( object.metadata.name ))
+            namespace: (( object.metadata.namespace ))
           spec:
-            sourcePVC: "{{ request.object.metadata.name }}"
+            sourcePVC: (( object.metadata.name ))
             trigger:
               schedule: "0 * * * *"
             restic:
-              repository: "{{ request.object.metadata.name }}-restic"
+              repository: (( variables.resticSecret ))
               copyMethod: Snapshot
               volumeSnapshotClassName: block-backed
               storageClassName: block-backed-ephemeral
-              accessModes: "{{ request.object.spec.accessModes }}"
+              accessModes: (( object.spec.accessModes ))
               cacheStorageClassName: block-transient
               pruneIntervalDays: 7
               retain:
