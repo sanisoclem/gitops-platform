@@ -18,8 +18,30 @@ main() {
   apps=$(applications "$out/platform.yaml")
   while IFS= read -r app; do
     [[ -n $app ]] || continue
-    render_application "$app" >"$out/app-$(jq -r .name <<<"$app").yaml"
+    render_into "$out" "$app"
   done <<<"$apps"
+}
+
+render_into() {
+  local out=$1 app=$2 name rendered
+  name=$(jq -r .name <<<"$app")
+  rendered=$scratch/$name.yaml
+  render_application "$app" >"$rendered"
+  split_crds "$rendered" "$out/app-$name.yaml" "$out/crds-$name.yaml"
+}
+
+split_crds() {
+  awk -v app="$2" -v crds="$3" '
+    function flush() {
+      if (doc ~ /\n[a-zA-Z]/) printf "---\n%s", doc > (crd ? crds : app)
+      doc = "\n"
+      crd = 0
+    }
+    BEGIN { doc = "\n" }
+    /^---/ { flush(); next }
+    /^kind: *"?CustomResourceDefinition"? *$/ { crd = 1 }
+    { doc = doc $0 "\n" }
+    END { flush() }' "$1"
 }
 
 prepare_out_dir() {
