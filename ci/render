@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+set -euo pipefail
+shopt -s inherit_errexit
+
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+readonly repo_root
+# shellcheck source=ci/tools.env
+source "$repo_root/ci/tools.env"
+scratch=
+
+main() {
+  [[ $# -eq 1 ]] || { echo "usage: render <out-dir>" >&2; exit 2; }
+  local out=$1 apps app
+  prepare_out_dir "$out"
+  scratch=$(mktemp -d)
+  trap 'rm -rf "$scratch"' EXIT
+  kustomize build "$repo_root" >"$out/platform.yaml"
+  apps=$(applications "$out/platform.yaml")
+  while IFS= read -r app; do
+    [[ -n $app ]] || continue
+    render_application "$app" >"$out/app-$(jq -r .name <<<"$app").yaml"
+  done <<<"$apps"
+}
+
+prepare_out_dir() {
+  mkdir -p "$1"
+  [[ -z $(ls -A "$1") ]] || fail "$1 is not empty"
+}
+
+applications() {
+  local own
+  own=$(own_repo_url)
+  to_json "$1" | jq -c --arg own "$own" '
+    select(.kind == "Application")
+    | {name: .metadata.name, namespace: .spec.destination.namespace, source: .spec.source,
+       own: (.spec.source.repoURL == $own)}
+    | select((.own and .source.path == ".") | not)'
+}
+
+own_repo_url() {
+  to_json "$repo_root/config/cluster-config.yaml" | jq -er '.data.repoURL'
+}
+
+to_json() {
+  kubectl label --kubeconfig=/dev/null --local -o json -f "$1" render-
+}
+
+render_application() {
+  local dir
+  if jq -e .source.chart <<<"$1" >/dev/null; then
+    dir=$(pull_chart "$1")
+  else
+    dir=$(source_dir "$1")
+  fi
+  render_dir "$1" "$dir"
+}
+
+render_dir() {
+  local app=$1 dir=$2
+  if [[ -f $dir/Chart.yaml ]]; then
+    template_chart "$app" "$dir"
+  elif [[ -f $dir/kustomization.yaml ]]; then
+    with_retries kustomize build "$dir"
+  else
+    concatenate_manifests "$dir"
+  fi
+}
+
+pull_chart() {
+  local dir version
+  local -a reference
+  dir=$(mktemp -d -p "$scratch")
+  version=$(jq -r .source.targetRevision <<<"$1")
+  mapfile -t reference < <(chart_reference "$1")
+  with_retries helm pull "${reference[@]}" --version "$version" --untar --destination "$dir" >&2
+  echo "$dir/$(jq -r .source.chart <<<"$1")"
+}
+
+chart_reference() {
+  jq -r '.source | if (.repoURL | test("://")) then "--repo", .repoURL, .chart
+    else "oci://\(.repoURL)/\(.chart)" end' <<<"$1"
+}
+
+source_dir() {
+  local root
+  if jq -e .own <<<"$1" >/dev/null; then
+    root=$repo_root
+  else
+    root=$(clone_source "$1")
+  fi
+  echo "$root/$(jq -r .source.path <<<"$1")"
+}
+
+clone_source() {
+  local dir revision url
+  dir=$(mktemp -d -p "$scratch")
+  revision=$(jq -r .source.targetRevision <<<"$1")
+  url=$(jq -r .source.repoURL <<<"$1")
+  with_retries git -c advice.detachedHead=false clone -q --depth 1 --branch "$revision" "$url" "$dir" >&2
+  echo "$dir"
+}
+
+template_chart() {
+  local app=$1 chart=$2 release namespace
+  local -a value_args
+  release=$(jq -r '.source.helm.releaseName // .name' <<<"$app")
+  namespace=$(jq -r .namespace <<<"$app")
+  mapfile -t value_args < <(helm_value_args "$app")
+  helm template "$release" "$chart" --namespace "$namespace" --kube-version "$KUBERNETES_VERSION" \
+    --include-crds "${value_args[@]}"
+}
+
+helm_value_args() {
+  local values values_object
+  values=$(mktemp -p "$scratch")
+  values_object=$(mktemp -p "$scratch")
+  jq -r '.source.helm.values // empty' <<<"$1" >"$values"
+  jq '.source.helm.valuesObject // {}' <<<"$1" >"$values_object"
+  printf '%s\n' --values "$values" --values "$values_object"
+  jq -r '.source.helm.parameters[]? | "--set", "\(.name)=\(.value)"' <<<"$1"
+}
+
+concatenate_manifests() {
+  local file
+  for file in "$1"/*.yaml "$1"/*.yml "$1"/*.json; do
+    [[ -f $file ]] || continue
+    echo "---"
+    cat "$file"
+  done
+}
+
+with_retries() {
+  local attempt
+  for attempt in 1 2 3; do
+    "$@" && return 0
+    echo "render: '$*' failed (attempt $attempt of 3)" >&2
+    sleep $((attempt * 5))
+  done
+  fail "gave up on '$*'"
+}
+
+fail() {
+  echo "render: $*" >&2
+  exit 1
+}
+
+main "$@"
