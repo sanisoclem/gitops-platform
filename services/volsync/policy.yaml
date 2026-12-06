@@ -162,7 +162,7 @@ spec:
           spec:
             sourcePVC: (( object.metadata.name ))
             trigger:
-              schedule: "0 * * * *"
+              schedule: "0 * * * 1-6"
             restic:
               repository: (( variables.resticSecret ))
               copyMethod: Snapshot
