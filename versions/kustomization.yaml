@@ -1,0 +1,217 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+configMapGenerator:
+  - name: versions
+    envs:
+      - versions.env
+generatorOptions:
+  disableNameSuffixHash: true
+  annotations:
+    config.kubernetes.io/local-config: "true"
+
+replacements:
+  - source:
+      kind: ConfigMap
+      name: versions
+      fieldPath: data.CERT_MANAGER
+    targets:
+      - select:
+          kind: Application
+          name: cert-manager
+        fieldPaths:
+          - spec.source.targetRevision
+
+  - source:
+      kind: ConfigMap
+      name: versions
+      fieldPath: data.CLOUDNATIVE_PG
+    targets:
+      - select:
+          kind: Application
+          name: cloudnative-pg
+        fieldPaths:
+          - spec.source.targetRevision
+
+  - source:
+      kind: ConfigMap
+      name: versions
+      fieldPath: data.DEMOCRATIC_CSI
+    targets:
+      - select:
+          kind: Application
+          name: democratic-csi-block-backed
+        fieldPaths:
+          - spec.source.targetRevision
+      - select:
+          kind: Application
+          name: democratic-csi-block-transient
+        fieldPaths:
+          - spec.source.targetRevision
+
+  - source:
+      kind: ConfigMap
+      name: versions
+      fieldPath: data.DEMOCRATIC_CSI_DRIVER
+    targets:
+      - select:
+          kind: Application
+          name: democratic-csi-block-backed
+        fieldPaths:
+          - spec.source.helm.valuesObject.controller.driver.image.tag
+          - spec.source.helm.valuesObject.node.driver.image.tag
+      - select:
+          kind: Application
+          name: democratic-csi-block-transient
+        fieldPaths:
+          - spec.source.helm.valuesObject.controller.driver.image.tag
+          - spec.source.helm.valuesObject.node.driver.image.tag
+
+  - source:
+      kind: ConfigMap
+      name: versions
+      fieldPath: data.EXTERNAL_DNS
+    targets:
+      - select:
+          kind: Application
+          name: external-dns
+        fieldPaths:
+          - spec.source.targetRevision
+
+  - source:
+      kind: ConfigMap
+      name: versions
+      fieldPath: data.EXTERNAL_SECRETS
+    targets:
+      - select:
+          kind: Application
+          name: external-secrets
+        fieldPaths:
+          - spec.source.targetRevision
+
+  - source:
+      kind: ConfigMap
+      name: versions
+      fieldPath: data.KYVERNO
+    targets:
+      - select:
+          kind: Application
+          name: kyverno
+        fieldPaths:
+          - spec.source.targetRevision
+
+  - source:
+      kind: ConfigMap
+      name: versions
+      fieldPath: data.LOCAL_PATH_PROVISIONER
+    targets:
+      - select:
+          kind: Application
+          name: local-path-provisioner
+        fieldPaths:
+          - spec.source.targetRevision
+
+  - source:
+      kind: ConfigMap
+      name: versions
+      fieldPath: data.METALLB
+    targets:
+      - select:
+          kind: Application
+          name: metallb
+        fieldPaths:
+          - spec.source.targetRevision
+
+  - source:
+      kind: ConfigMap
+      name: versions
+      fieldPath: data.METRICS_SERVER
+    targets:
+      - select:
+          kind: Application
+          name: metrics-server
+        fieldPaths:
+          - spec.source.targetRevision
+
+  - source:
+      kind: ConfigMap
+      name: versions
+      fieldPath: data.NGINX_GATEWAY_FABRIC
+    targets:
+      - select:
+          kind: Application
+          name: nginx-gateway-fabric
+        fieldPaths:
+          - spec.source.targetRevision
+
+  - source:
+      kind: ConfigMap
+      name: versions
+      fieldPath: data.NGINX_GATEWAY_FABRIC_CRDS
+    targets:
+      - select:
+          kind: Application
+          name: gateway-api-crds
+        fieldPaths:
+          - spec.source.targetRevision
+
+  - source:
+      kind: ConfigMap
+      name: versions
+      fieldPath: data.PLUGIN_BARMAN_CLOUD
+    targets:
+      - select:
+          kind: Application
+          name: plugin-barman-cloud
+        fieldPaths:
+          - spec.source.targetRevision
+
+  - source:
+      kind: ConfigMap
+      name: versions
+      fieldPath: data.SNAPSHOT_CONTROLLER
+    targets:
+      - select:
+          kind: Application
+          name: snapshot-controller
+        fieldPaths:
+          - spec.source.targetRevision
+
+  - source:
+      kind: ConfigMap
+      name: versions
+      fieldPath: data.VOLSYNC
+    targets:
+      - select:
+          kind: Application
+          name: volsync
+        fieldPaths:
+          - spec.source.targetRevision
+
+  - source:
+      kind: ConfigMap
+      name: versions
+      fieldPath: data.BUSYBOX
+    targets:
+      - select:
+          kind: DaemonSet
+          name: iscsi-recovery-timeout
+        fieldPaths:
+          - spec.template.spec.containers.[name=^set-timeout$].image
+        options:
+          delimiter: ':'
+          index: 1
+
+  - source:
+      kind: ConfigMap
+      name: versions
+      fieldPath: data.PGADMIN
+    targets:
+      - select:
+          kind: Deployment
+          name: pgadmin
+        fieldPaths:
+          - spec.template.spec.initContainers.[name=^seed$].image
+          - spec.template.spec.containers.[name=^pgadmin$].image
+        options:
+          delimiter: ':'
+          index: 1

@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: iscsi-recovery-timeout
+  namespace: democratic-csi
+spec:
+  selector:
+    matchLabels:
+      app: iscsi-recovery-timeout
+  template:
+    metadata:
+      labels:
+        app: iscsi-recovery-timeout
+    spec:
+      containers:
+        - name: set-timeout
+          image: docker.io/busybox:placeholder
+          env:
+            - name: RECOVERY_TIMEOUT_SECONDS
+              value: "3600"
+          command:
+            - sh
+            - -c
+            - |
+              set -u
+              while true; do
+                for timeout in /sys/class/iscsi_session/session*/recovery_tmo; do
+                  [ -e "$timeout" ] || continue
+                  [ "$(cat "$timeout")" = "$RECOVERY_TIMEOUT_SECONDS" ] && continue
+                  echo "$RECOVERY_TIMEOUT_SECONDS" >"$timeout" && echo "set $timeout"
+                done
+                sleep 10
+              done
+          securityContext:
+            privileged: true
+          resources:
+            requests:
+              cpu: 1m
+              memory: 8Mi

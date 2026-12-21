@@ -11,7 +11,7 @@ spec:
   project: cluster-services
   source:
     repoURL: https://github.com/nginx/nginx-gateway-fabric
-    targetRevision: v2.9.2
+    targetRevision: placeholder
     path: config/crd/gateway-api/experimental
   destination:
     server: https://kubernetes.default.svc

@@ -5,6 +5,7 @@ resources:
   - nginx-gateway-namespace.yaml
   - clustersecretstore.yaml
   - democratic-csi-config.yaml
+  - iscsi-recovery-timeout.yaml
   - letsencrypt-issuer.yaml
   - pool.yaml
   - gateway.yaml
@@ -13,6 +14,8 @@ resources:
   - argocd
   - pgadmin
   - volsync
+components:
+  - ../versions
 
 patches:
   - target:

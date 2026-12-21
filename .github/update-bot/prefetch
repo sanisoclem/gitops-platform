@@ -14,7 +14,7 @@ main() {
 }
 
 chart_versions() {
-  jq -c '.[] | select(.manager == "argocd" and (.datasource == "helm" or .datasource == "docker"))
+  jq -c '.[] | select(.depType == "chart")
     | {name: (.depName | split("/") | last),
        reference: (if .datasource == "helm" then ["--repo", .registryUrls[0], .depName] else ["oci://\(.depName)"] end),
        version: (.currentValue, .updates[].newValue)}' "$1"

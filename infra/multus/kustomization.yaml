@@ -28,7 +28,7 @@ patches:
         path: /spec/template/spec/initContainers/-
         value:
           name: install-cni-plugins
-          image: ghcr.io/siderolabs/install-cni:v1.9.0
+          image: ghcr.io/siderolabs/install-cni:placeholder
           command:
             - /install-cni.sh
           securityContext:
@@ -37,3 +37,21 @@ patches:
             - name: cnibin
               mountPath: /host/opt/cni/bin
               mountPropagation: Bidirectional
+
+components:
+  - ../../versions
+
+replacements:
+  - source:
+      kind: ConfigMap
+      name: versions
+      fieldPath: data.INSTALL_CNI
+    targets:
+      - select:
+          kind: DaemonSet
+          name: kube-multus-ds
+        fieldPaths:
+          - spec.template.spec.initContainers.[name=^install-cni-plugins$].image
+        options:
+          delimiter: ':'
+          index: 1

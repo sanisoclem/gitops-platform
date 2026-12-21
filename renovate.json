@@ -5,22 +5,39 @@
     ":dependencyDashboard",
     ":semanticCommits"
   ],
-  "argocd": {
-    "managerFilePatterns": ["/^infra/.+\\.yaml$/"]
-  },
-  "kubernetes": {
-    "managerFilePatterns": ["/^services/.+\\.yaml$/"]
-  },
-  "packageRules": [
+  "customManagers": [
     {
-      "description": "Chart versions are pinned, so every change should be a deliberate PR",
-      "matchManagers": ["argocd"],
-      "rangeStrategy": "pin"
+      "customType": "regex",
+      "description": "Every version lives in versions/versions.env under a '# renovate:' line",
+      "managerFilePatterns": ["/^versions/versions\\.env$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?(?: versioning=(?<versioning>\\S+))?(?: extractVersion=(?<extractVersion>\\S+))?(?: depType=(?<depType>\\S+))?\\n[A-Z0-9_]+=(?<currentValue>[^@\\s]+)(?:@(?<currentDigest>sha256:[0-9a-f]+))?"
+      ]
     },
     {
+      "customType": "regex",
+      "description": "Kustomize cannot fill a resource URL, so the Multus manifest keeps its version in place",
+      "managerFilePatterns": ["/^infra/multus/kustomization\\.yaml$/"],
+      "matchStrings": ["multus-cni/(?<currentValue>v[^/]+)/deployments/"],
+      "depNameTemplate": "k8snetworkplumbingwg/multus-cni",
+      "datasourceTemplate": "github-releases"
+    }
+  ],
+  "packageRules": [
+    {
       "description": "The gateway and its vendored Gateway API CRDs are one upgrade",
-      "matchPackageNames": ["nginx-gateway-fabric", "nginx/nginx-gateway-fabric"],
+      "matchPackageNames": ["ghcr.io/nginx/charts/nginx-gateway-fabric", "nginx/nginx-gateway-fabric"],
       "groupName": "nginx-gateway-fabric"
+    },
+    {
+      "description": "The Multus manifest and its image are one release",
+      "matchPackageNames": ["k8snetworkplumbingwg/multus-cni", "ghcr.io/k8snetworkplumbingwg/multus-cni"],
+      "groupName": "multus"
+    },
+    {
+      "description": "The driver stays on its pinned digest until TrueNAS runs 26+; see CLAUDE.md",
+      "matchPackageNames": ["ghcr.io/democratic-csi/democratic-csi"],
+      "enabled": false
     },
     {
       "description": "Anything that can take the cluster down waits for a human",

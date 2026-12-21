@@ -4,8 +4,8 @@ shopt -s inherit_errexit
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 readonly repo_root
-# shellcheck source=ci/tools.env
-source "$repo_root/ci/tools.env"
+# shellcheck source=versions/versions.env
+source "$repo_root/versions/versions.env"
 scratch=
 
 main() {
@@ -15,6 +15,7 @@ main() {
   scratch=$(mktemp -d)
   trap 'rm -rf "$scratch"' EXIT
   kustomize build "$repo_root" >"$out/platform.yaml"
+  assert_no_placeholder "$out/platform.yaml"
   apps=$(applications "$out/platform.yaml")
   while IFS= read -r app; do
     [[ -n $app ]] || continue
@@ -28,6 +29,13 @@ render_into() {
   rendered=$scratch/$name.yaml
   render_application "$app" >"$rendered"
   split_crds "$rendered" "$out/app-$name.yaml" "$out/crds-$name.yaml"
+  if jq -e .own <<<"$app" >/dev/null; then
+    assert_no_placeholder "$out/app-$name.yaml"
+  fi
+}
+
+assert_no_placeholder() {
+  ! grep -q placeholder "$1" || fail "$1 still holds a placeholder that no replacement filled"
 }
 
 split_crds() {
@@ -128,7 +136,7 @@ template_chart() {
   release=$(jq -r '.source.helm.releaseName // .name' <<<"$app")
   namespace=$(jq -r .namespace <<<"$app")
   mapfile -t value_args < <(helm_value_args "$app")
-  helm template "$release" "$chart" --namespace "$namespace" --kube-version "$KUBERNETES_VERSION" \
+  helm template "$release" "$chart" --namespace "$namespace" --kube-version "$KUBERNETES" \
     --include-crds "${value_args[@]}"
 }
 

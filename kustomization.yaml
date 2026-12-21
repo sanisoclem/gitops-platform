@@ -6,6 +6,8 @@ resources:
   - platform.yaml
   - applications.yaml
   - infra
+components:
+  - versions
 
 replacements:
   - source:
